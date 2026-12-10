@@ -3,7 +3,9 @@ using KnowledgeQuiz.Api.Infrastructure.DependencyInjection;
 using KnowledgeQuiz.Api.Infrastructure.Observability;
 using KnowledgeQuiz.Api.Infrastructure.Observability.Logging;
 using KnowledgeQuiz.Api.Infrastructure.Seeding;
+using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -47,6 +49,25 @@ builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
 var app = builder.Build();
 
+// Validate every options class registered with ValidateOnStart now, before migrations and
+// seeding touch the database. The host would only do it later, inside RunAsync.
+try
+{
+    app.Services.GetRequiredService<IStartupValidator>().Validate();
+}
+catch (Exception ex) when (ex is OptionsValidationException or AggregateException)
+{
+    // The Serilog console sink is Development-only; stderr is what the hosting platform shows.
+    foreach (var failure in ConfigurationFailures(ex))
+    {
+        Console.Error.WriteLine($"Invalid configuration: {failure}");
+        Log.Fatal("Invalid configuration: {Failure}", failure);
+    }
+
+    await Log.CloseAndFlushAsync();
+    return 1;
+}
+
 // Logger instance
 var logger = app.Services.GetRequiredService<ILogger<Program>>();
 
@@ -80,3 +101,12 @@ app.MapFallback(() => Results.NotFound("Endpoint not found."));
 app.MapGet("/", () => "API Online");
 
 await app.RunAsync();
+return 0;
+
+// Failure messages name the setting, never its value.
+static IEnumerable<string> ConfigurationFailures(Exception exception) => exception switch
+{
+    OptionsValidationException options => options.Failures,
+    AggregateException aggregate => aggregate.InnerExceptions.SelectMany(ConfigurationFailures),
+    _ => [exception.Message]
+};
