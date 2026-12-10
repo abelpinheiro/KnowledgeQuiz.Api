@@ -32,7 +32,7 @@ jobs:
         uses: actions/cache@v4
         with:
             path: ~/.nuget/packages
-            # A chave de cache muda se o arquivo de dependências for alterado
+            # The cache key changes whenever a project file changes its dependencies
             key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
             restore-keys: |
               ${{ runner.os }}-nuget-
@@ -88,7 +88,7 @@ jobs:
           dotnet-version: 9.0.x
           
       - name: Set test connection string
-        run: echo "ConnectionStrings__Default=Host=localhost;Port=5432;Database=quizdb;Username=quizuser;Password=quizpass" >> $GITHUB_ENV      
+        run: echo "ConnectionStrings__Default=Host=localhost;Port=5432;Database=quizdb;Username=quizuser;Password=quizpass" >> "$GITHUB_ENV"      
       
       # Run tests
       - name: Run tests
