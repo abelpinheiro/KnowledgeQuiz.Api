@@ -146,6 +146,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: test
+    # Publishes the image Render runs: only code that reached master, never a pull request.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
