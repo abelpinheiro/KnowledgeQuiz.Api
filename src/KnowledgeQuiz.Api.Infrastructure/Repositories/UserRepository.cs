@@ -7,11 +7,12 @@ using KnowledgeQuiz.Api.Application.Contracts;
 using KnowledgeQuiz.Api.Application.DTOs;
 using KnowledgeQuiz.Api.Domain.Entities;
 using KnowledgeQuiz.Api.Domain.Enums;
+using KnowledgeQuiz.Api.Infrastructure.Authentication;
 using KnowledgeQuiz.Api.Infrastructure.Data;
 using KnowledgeQuiz.Api.Infrastructure.Observability.Telemetry;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace KnowledgeQuiz.Api.Infrastructure.Repositories;
@@ -22,14 +23,14 @@ namespace KnowledgeQuiz.Api.Infrastructure.Repositories;
 public class UserRepository : IUserRepository
 {
     private readonly AppDbContext _context;
-    private readonly IConfiguration _configuration;
+    private readonly JwtOptions _jwtOptions;
     private readonly ILogger<UserRepository> _logger;
     private static readonly ActivitySource ActivitySource = new("KnowledgeQuiz.Api.UserRepository");
 
-    public UserRepository(AppDbContext context, IConfiguration configuration, ILogger<UserRepository> logger)
+    public UserRepository(AppDbContext context, IOptions<JwtOptions> jwtOptions, ILogger<UserRepository> logger)
     {
         _context = context;
-        _configuration = configuration;
+        _jwtOptions = jwtOptions.Value;
         _logger = logger;
     }
 
@@ -136,7 +137,7 @@ public class UserRepository : IUserRepository
         activity?.SetTag("user.id", user.Id);
         activity?.SetTag("user.email", user.Email);
         
-        var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]!));
+        var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtOptions.Key));
         var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
         var userClaims = new[]
         {
@@ -147,8 +148,8 @@ public class UserRepository : IUserRepository
         };
 
         var token = new JwtSecurityToken(
-            issuer: _configuration["Jwt:Issuer"],
-            audience: _configuration["Jwt:Audience"],
+            issuer: _jwtOptions.Issuer,
+            audience: _jwtOptions.Audience,
             claims: userClaims,
             expires: DateTime.Now.AddMinutes(30),
             signingCredentials: credentials
