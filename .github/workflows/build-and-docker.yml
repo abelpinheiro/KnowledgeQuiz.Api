@@ -8,6 +8,10 @@ on:
   pull_request: 
     branches: [ master ]
 
+# Least privilege for GITHUB_TOKEN; a job that needs more asks for it.
+permissions:
+  contents: read
+
 jobs:
   # Job 1: Build the app
   build:
@@ -28,7 +32,7 @@ jobs:
         uses: actions/cache@v4
         with:
             path: ~/.nuget/packages
-            # A chave de cache muda se o arquivo de dependências for alterado
+            # The cache key changes whenever a project file changes its dependencies
             key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
             restore-keys: |
               ${{ runner.os }}-nuget-
@@ -49,6 +53,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     needs: build
+    permissions:
+      contents: read
+      issues: read
+      checks: write         # publish-unit-test-result-action creates a check run
+      pull-requests: write  # coverage and test result comments on the pull request
     services:
       # Postgres configuration
       postgres:
@@ -79,12 +88,11 @@ jobs:
           dotnet-version: 9.0.x
           
       - name: Set test connection string
-        run: echo "ConnectionStrings__Default=Host=localhost;Port=5432;Database=quizdb;Username=quizuser;Password=quizpass" >> $GITHUB_ENV      
+        run: echo "ConnectionStrings__Default=Host=localhost;Port=5432;Database=quizdb;Username=quizuser;Password=quizpass" >> "$GITHUB_ENV"      
       
       # Run tests
       - name: Run tests
-        run: dotnet test KnowledgeQuiz.Api.sln --no-build --configuration Release --verbosity normal --logger trx --collect:"XPlat Code Coverage"
-        continue-on-error: true # Remove this when we actually have tests
+        run: dotnet test KnowledgeQuiz.Api.sln --configuration Release --verbosity normal --logger trx --collect:"XPlat Code Coverage"
         
       # Combine all of the reports into a single one
       - name: Combine Coverage Reports
@@ -140,12 +148,15 @@ jobs:
         uses: EnricoMi/publish-unit-test-result-action@v2.16.1
         if: always()
         with:
-          trx_files: "${{ github.workspace }}/**/*.trx"
+          # The action runs in a container: absolute runner paths do not resolve there.
+          trx_files: "**/*.trx"
 
   # Job 3: Deploy the app
   deploy:
     runs-on: ubuntu-latest
     needs: test
+    # Publishes the image Render runs: only code that reached master, never a pull request.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
