@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using KnowledgeQuiz.Api.Application.Contracts;
+using KnowledgeQuiz.Api.Infrastructure.Authentication;
 using KnowledgeQuiz.Api.Infrastructure.Data;
 using KnowledgeQuiz.Api.Infrastructure.ExceptionHandlers;
 using KnowledgeQuiz.Api.Infrastructure.Observability;
@@ -65,6 +66,16 @@ public static class ServiceContainer
     private static IServiceCollection AddJwtAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
         Log.Information("Configuring JWT Authentication");
+
+        // bind and validate the JWT settings; the host refuses to start if they are invalid.
+        services.AddOptions<JwtOptions>()
+            .BindConfiguration(JwtOptions.SectionName)
+            .ValidateDataAnnotations()
+            .Validate(
+                options => Encoding.UTF8.GetByteCount(options.Key) >= JwtOptions.MinimumKeyBytes,
+                $"Jwt:Key must be at least {JwtOptions.MinimumKeyBytes} bytes (256 bits) for HS256.")
+            .ValidateOnStart();
+
         services.AddAuthentication(options =>
             {
                 options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
