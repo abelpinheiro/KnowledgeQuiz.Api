@@ -1,7 +1,7 @@
 ﻿using KnowledgeQuiz.Api.Application.DTOs;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace KnowledgeQuiz.Api.Infrastructure.ExceptionHandlers;
@@ -9,10 +9,12 @@ namespace KnowledgeQuiz.Api.Infrastructure.ExceptionHandlers;
 internal sealed class BadRequestExceptionHandler : IExceptionHandler
 {
     private readonly ILogger<BadRequestExceptionHandler> _logger;
+    private readonly IHostEnvironment _environment;
 
-    public BadRequestExceptionHandler(ILogger<BadRequestExceptionHandler> logger)
+    public BadRequestExceptionHandler(ILogger<BadRequestExceptionHandler> logger, IHostEnvironment environment)
     {
         _logger = logger;
+        _environment = environment;
     }
     
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
@@ -22,26 +24,21 @@ internal sealed class BadRequestExceptionHandler : IExceptionHandler
             return false;
         }
 
-        _logger.LogError(
+        var traceId = ProblemDetailsResponse.GetTraceId(httpContext);
+        _logger.LogWarning(
             badRequestException,
-            "Exception occurred: {Message}",
-            badRequestException.Message);
-        
-        var apiResponse = ApiResponse<string>.Fail("Bad request test.");
-        await httpContext.Response.WriteAsJsonAsync(apiResponse, cancellationToken);
-        /*
-        var problemDetails = new ProblemDetails
-        {
-            Status = StatusCodes.Status400BadRequest,
-            Title = "Bad Request",
-            Detail = badRequestException.Message
-        };
-        
-        
-        httpContext.Response.StatusCode = problemDetails.Status.Value;
+            "Bad request ({StatusCode}). TraceId: {TraceId}",
+            badRequestException.StatusCode,
+            traceId);
 
-        await httpContext.Response
-            .WriteAsJsonAsync(problemDetails, cancellationToken);*/
+        // The exception carries the right status (400, 413, ...): use it instead of the default 500.
+        httpContext.Response.StatusCode = badRequestException.StatusCode;
+
+        var message = _environment.IsDevelopment()
+            ? badRequestException.Message
+            : "The request could not be processed.";
+
+        await httpContext.Response.WriteAsJsonAsync(ApiResponse<string>.Fail(message), cancellationToken);
 
         return true;
     }
