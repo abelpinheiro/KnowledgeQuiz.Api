@@ -83,8 +83,7 @@ jobs:
       
       # Run tests
       - name: Run tests
-        run: dotnet test KnowledgeQuiz.Api.sln --no-build --configuration Release --verbosity normal --logger trx --collect:"XPlat Code Coverage"
-        continue-on-error: true # Remove this when we actually have tests
+        run: dotnet test KnowledgeQuiz.Api.sln --configuration Release --verbosity normal --logger trx --collect:"XPlat Code Coverage"
         
       # Combine all of the reports into a single one
       - name: Combine Coverage Reports
