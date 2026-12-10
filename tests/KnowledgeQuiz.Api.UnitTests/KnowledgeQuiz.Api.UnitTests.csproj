@@ -17,6 +17,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\..\src\KnowledgeQuiz.Api.Application\KnowledgeQuiz.Api.Application.csproj"/>
+        <ProjectReference Include="..\..\src\KnowledgeQuiz.Api.Domain\KnowledgeQuiz.Api.Domain.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <Using Include="Xunit"/>
     </ItemGroup>
 
