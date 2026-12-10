@@ -23,7 +23,7 @@ public static class ServiceContainer
         Log.Information("Starting InfrastructureServices configuration");
         services
             .AddJwtAuthentication()
-            .AddDatabase(configuration)
+            .AddDatabase()
             .AddObservability(configuration, environment)
             .AddRepositories()
             .AddExceptionHandlers();
@@ -44,11 +44,17 @@ public static class ServiceContainer
         return services;
     }
     
-    private static IServiceCollection AddDatabase(this IServiceCollection services, IConfiguration configuration)
+    private static IServiceCollection AddDatabase(this IServiceCollection services)
     {
         Log.Information("Configuring database context with PostgreSQL provider");
-        services.AddDbContext<AppDbContext>(options =>
-            options.UseNpgsql(configuration.GetConnectionString("Default"), 
+
+        services.AddOptions<DatabaseOptions>()
+            .BindConfiguration(DatabaseOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddDbContext<AppDbContext>((serviceProvider, options) =>
+            options.UseNpgsql(serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value.Default,
                 b => b.MigrationsAssembly(typeof(ServiceContainer).Assembly.FullName)));
         
         Log.Information("Database configured");
