@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using KnowledgeQuiz.Api.Application.Contracts;
+using KnowledgeQuiz.Api.Infrastructure.Authentication;
 using KnowledgeQuiz.Api.Infrastructure.Data;
 using KnowledgeQuiz.Api.Infrastructure.ExceptionHandlers;
 using KnowledgeQuiz.Api.Infrastructure.Observability;
@@ -9,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
 
@@ -20,8 +22,8 @@ public static class ServiceContainer
     {
         Log.Information("Starting InfrastructureServices configuration");
         services
-            .AddJwtAuthentication(configuration)
-            .AddDatabase(configuration)
+            .AddJwtAuthentication()
+            .AddDatabase()
             .AddObservability(configuration, environment)
             .AddRepositories()
             .AddExceptionHandlers();
@@ -42,11 +44,17 @@ public static class ServiceContainer
         return services;
     }
     
-    private static IServiceCollection AddDatabase(this IServiceCollection services, IConfiguration configuration)
+    private static IServiceCollection AddDatabase(this IServiceCollection services)
     {
         Log.Information("Configuring database context with PostgreSQL provider");
-        services.AddDbContext<AppDbContext>(options =>
-            options.UseNpgsql(configuration.GetConnectionString("Default"), 
+
+        services.AddOptions<DatabaseOptions>()
+            .BindConfiguration(DatabaseOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddDbContext<AppDbContext>((serviceProvider, options) =>
+            options.UseNpgsql(serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value.Default,
                 b => b.MigrationsAssembly(typeof(ServiceContainer).Assembly.FullName)));
         
         Log.Information("Database configured");
@@ -62,27 +70,43 @@ public static class ServiceContainer
     }
 
 
-    private static IServiceCollection AddJwtAuthentication(this IServiceCollection services, IConfiguration configuration)
+    private static IServiceCollection AddJwtAuthentication(this IServiceCollection services)
     {
         Log.Information("Configuring JWT Authentication");
+
+        // bind and validate the JWT settings; the host refuses to start if they are invalid.
+        services.AddOptions<JwtOptions>()
+            .BindConfiguration(JwtOptions.SectionName)
+            .ValidateDataAnnotations()
+            .Validate(
+                options => Encoding.UTF8.GetByteCount(options.Key) >= JwtOptions.MinimumKeyBytes,
+                $"Jwt:Key must be at least {JwtOptions.MinimumKeyBytes} bytes (256 bits) for HS256.")
+            .ValidateOnStart();
+
+        // JwtBearer reads named options (one per scheme). Configure them from the
+        // validated JwtOptions instead of reading IConfiguration a second time.
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtOptions>>((bearer, jwt) =>
+            {
+                var settings = jwt.Value;
+                bearer.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidateAudience = true,
+                    ValidateLifetime = true,
+                    ValidateIssuerSigningKey = true,
+                    ValidIssuer = settings.Issuer,
+                    ValidAudience = settings.Audience,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(settings.Key))
+                };
+            });
+
         services.AddAuthentication(options =>
             {
                 options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
                 options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
-            }
-        ).AddJwtBearer(options =>
-        {
-            options.TokenValidationParameters = new TokenValidationParameters
-            {
-                ValidateIssuer = true,
-                ValidateAudience = true,
-                ValidateLifetime = true,
-                ValidateIssuerSigningKey = true,
-                ValidIssuer = configuration["Jwt:Issuer"],
-                ValidAudience = configuration["Jwt:Audience"],
-                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!))
-            };
-        });
+            })
+            .AddJwtBearer();
         
         services.AddAuthorization();
         Log.Information("JWT Authentication configured");
