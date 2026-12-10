@@ -148,7 +148,8 @@ jobs:
         uses: EnricoMi/publish-unit-test-result-action@v2.16.1
         if: always()
         with:
-          trx_files: "${{ github.workspace }}/**/*.trx"
+          # The action runs in a container: absolute runner paths do not resolve there.
+          trx_files: "**/*.trx"
 
   # Job 3: Deploy the app
   deploy:
