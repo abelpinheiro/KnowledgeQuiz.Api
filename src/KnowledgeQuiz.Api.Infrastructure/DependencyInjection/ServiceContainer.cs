@@ -52,10 +52,19 @@ public static class ServiceContainer
             .BindConfiguration(DatabaseOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<DatabaseOptions>, DatabaseOptionsValidator>();
 
+        // Retry transient failures: the free Neon compute scales to zero, and the first connection after
+        // an idle period can fail while it wakes up. The bounds keep a database that is really down from
+        // holding the startup for minutes (EF's defaults are 6 retries, up to 30 s each).
         services.AddDbContext<AppDbContext>((serviceProvider, options) =>
             options.UseNpgsql(serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value.Default,
-                b => b.MigrationsAssembly(typeof(ServiceContainer).Assembly.FullName)));
+                b => b
+                    .MigrationsAssembly(typeof(ServiceContainer).Assembly.FullName)
+                    .EnableRetryOnFailure(
+                        maxRetryCount: 3,
+                        maxRetryDelay: TimeSpan.FromSeconds(5),
+                        errorCodesToAdd: null)));
         
         Log.Information("Database configured");
         return services;
