@@ -21,8 +21,13 @@ which already sleeps when idle and accepts a cold start.
 Host the production PostgreSQL database on **Neon's free plan**, in an AWS
 Oregon region (`us-west-2`), close to the Render service.
 
-The API connects with Npgsql's key-value connection string over TLS
-(`SSL Mode=Require` or stricter), using Neon's **direct** (unpooled) endpoint.
+The API connects with Npgsql's key-value connection string over TLS that
+verifies the server: `SSL Mode=VerifyFull;Channel Binding=Require`, using
+Neon's **direct** (unpooled) endpoint. `SSL Mode=Require` is not enough: in
+Npgsql it encrypts without validating the certificate, so anyone on the network
+path could impersonate the server and ask for the password in clear text.
+`Channel Binding=Require` also ties the SCRAM authentication to that TLS
+session.
 The connection string lives only in Render's environment
 (`ConnectionStrings__Default`). It is never committed or stored in CI
 secrets.
@@ -49,7 +54,10 @@ secrets.
   and uses up the plan's compute allowance. Revisit the polling interval or the
   check if that allowance becomes a problem.
 - The database is now on the public internet, not on Render's private network,
-  so it relies on TLS and a strong generated password.
+  so it relies on verified TLS and a strong generated password. `VerifyFull`
+  needs Neon's certificate authority in the container's trust store; it is a
+  public CA, but a base image change that drops it would stop the API from
+  starting.
 - The direct endpoint has no pooler. That is fine for a single instance, but
   scaling out the API would need Neon's pooled endpoint, which uses PgBouncer in
   transaction mode and needs Npgsql settings checked before switching.
