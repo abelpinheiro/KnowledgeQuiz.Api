@@ -1,4 +1,5 @@
-using System.Text.Json;
+﻿using System.Text.Json;
+using KnowledgeQuiz.Api.Infrastructure.Data;
 using KnowledgeQuiz.Api.Infrastructure.DependencyInjection;
 using KnowledgeQuiz.Api.Infrastructure.Observability;
 using KnowledgeQuiz.Api.Infrastructure.Observability.Logging;
@@ -75,7 +76,17 @@ logger.LogInformation("Application is starting...");
 
 app.UseExceptionHandler();
 
-await app.SeedAsync(logger);
+try
+{
+    await app.SeedAsync(logger);
+}
+catch (DatabaseUnavailableException ex)
+{
+    // One readable line for the hosting platform; the exception itself went to the log in SeedAsync.
+    Console.Error.WriteLine(ex.Message);
+    await Log.CloseAndFlushAsync();
+    return 1;
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
