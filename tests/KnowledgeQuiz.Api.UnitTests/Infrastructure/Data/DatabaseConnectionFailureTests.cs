@@ -17,8 +17,10 @@ public class DatabaseConnectionFailureTests
 
     public static TheoryData<Exception, string> ConnectionFailures => new()
     {
-        { AfterRetries(new SocketException((int)SocketError.HostNotFound)), "the host name could not be resolved" },
-        { AfterRetries(new SocketException((int)SocketError.TryAgain)), "the host name could not be resolved" },
+        // A failed DNS lookup reaches the caller as a bare SocketException: Npgsql does not wrap it,
+        // and EF's strategy does not retry it.
+        { new SocketException((int)SocketError.HostNotFound), "the host name could not be resolved" },
+        { new SocketException((int)SocketError.TryAgain), "the host name could not be resolved" },
         { AfterRetries(new SocketException((int)SocketError.ConnectionRefused)), "the server could not be reached" },
         { AfterRetries(new TimeoutException()), "the connection timed out" },
         { AfterRetries(new AuthenticationException()), "the TLS handshake failed" },
@@ -27,6 +29,9 @@ public class DatabaseConnectionFailureTests
         { ServerError(PostgresErrorCodes.InvalidCatalogName), "the database does not exist" },
         { ServerError(PostgresErrorCodes.TooManyConnections), "the server has no free connections" },
         { AfterRetries(ServerError(PostgresErrorCodes.CannotConnectNow)), "the server is not accepting connections yet" },
+        // Client-side Npgsql failures with no inner cause, e.g. TLS required but not offered by the server.
+        { new NpgsqlException("SSL connection requested. No SSL enabled connection from this host is configured."), "the connection to the server failed" },
+        { AfterRetries(new NpgsqlException("Exception while reading from stream")), "the connection to the server failed" },
     };
 
     [Theory]
