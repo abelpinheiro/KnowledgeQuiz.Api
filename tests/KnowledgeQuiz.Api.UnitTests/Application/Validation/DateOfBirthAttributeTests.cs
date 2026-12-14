@@ -6,7 +6,9 @@ namespace KnowledgeQuiz.Api.UnitTests.Application.Validation;
 
 public class DateOfBirthAttributeTests
 {
-    private static readonly DateOnly Today = DateOnly.FromDateTime(DateTime.UtcNow);
+    // A property, not a cached field: a run that crosses midnight UTC must compare against the same
+    // "today" the attribute uses.
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
     private static List<ValidationResult> Validate(DateOnly? dateOfBirth)
     {
@@ -29,7 +31,6 @@ public class DateOfBirthAttributeTests
         null,
         new DateOnly(2000, 1, 1),
         new DateOnly(1900, 1, 1),
-        Today,
     };
 
     [Theory]
@@ -37,6 +38,12 @@ public class DateOfBirthAttributeTests
     public void Accepts_a_plausible_or_missing_date_of_birth(DateOnly? dateOfBirth)
     {
         Assert.Empty(Validate(dateOfBirth));
+    }
+
+    [Fact]
+    public void Accepts_today()
+    {
+        Assert.Empty(Validate(Today));
     }
 
     [Fact]
