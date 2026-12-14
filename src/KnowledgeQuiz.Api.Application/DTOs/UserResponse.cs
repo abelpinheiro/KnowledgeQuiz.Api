@@ -7,6 +7,6 @@ public class UserResponse
     public DateTime CreatedAt { get; set; }
     public string? Name { get; set; }
     public string? Email { get; set; }
-    public DateTime? DateOfBirth { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
     public string Role { get; set; }
 }
