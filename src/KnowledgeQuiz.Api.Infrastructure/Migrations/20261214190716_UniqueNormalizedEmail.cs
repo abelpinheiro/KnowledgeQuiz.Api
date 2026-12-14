@@ -5,9 +5,15 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace KnowledgeQuiz.Api.Infrastructure.Migrations
 {
     /// <summary>
-    /// KQ-015: one account per email. Normalizes the stored emails (trimmed, lower case, as
-    /// <c>User.NormalizeEmail</c> does) and adds a unique index on them.
+    /// KQ-015: one account per email. Normalizes the stored emails exactly as
+    /// <c>User.NormalizeEmail</c> does (space, tab, CR and LF trimmed; A-Z lowered) and adds a unique
+    /// index on them.
     /// </summary>
+    /// <remarks>
+    /// <c>COLLATE "C"</c> makes <c>lower()</c> touch A-Z only, whatever the database's collation. With
+    /// the default collation it would also lower letters such as "Á" or "İ", differently from .NET, and
+    /// an account whose stored email no longer matches what the code computes cannot log in.
+    /// </remarks>
     /// <remarks>
     /// If two existing accounts share an email once normalized, the migration stops with an error
     /// instead of choosing which account to keep: that is a decision for a person, made case by case.
@@ -26,7 +32,7 @@ namespace KnowledgeQuiz.Api.Infrastructure.Migrations
                 BEGIN
                     SELECT count(*) INTO duplicated
                     FROM (
-                        SELECT lower(btrim("Email", E' \t\r\n'))
+                        SELECT lower(btrim("Email", E' \t\r\n') COLLATE "C")
                         FROM users
                         WHERE "Email" IS NOT NULL
                         GROUP BY 1
@@ -43,8 +49,8 @@ namespace KnowledgeQuiz.Api.Infrastructure.Migrations
             migrationBuilder.Sql(
                 """
                 UPDATE users
-                SET "Email" = lower(btrim("Email", E' \t\r\n'))
-                WHERE "Email" IS NOT NULL AND "Email" <> lower(btrim("Email", E' \t\r\n'));
+                SET "Email" = lower(btrim("Email", E' \t\r\n') COLLATE "C")
+                WHERE "Email" IS NOT NULL AND "Email" <> lower(btrim("Email", E' \t\r\n') COLLATE "C");
                 """);
 
             migrationBuilder.CreateIndex(
