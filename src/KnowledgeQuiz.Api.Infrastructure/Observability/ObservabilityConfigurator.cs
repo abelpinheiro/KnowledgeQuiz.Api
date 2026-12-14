@@ -30,24 +30,8 @@ public static class ObservabilityConfigurator
         app.MapHealthChecks("/api/health", new HealthCheckOptions()
         {
             Predicate = _ => true,
-            ResponseWriter = async (context, report) =>
-            {
-                context.Response.ContentType = "application/json";
-                var result = System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    status = report.Status.ToString(),
-                    checks = report.Entries.Select(e => new
-                    {
-                        name = e.Key,
-                        status = e.Value.Status.ToString(),
-                        description = e.Value.Description?.ToString(),
-                        duration = e.Value.Duration.ToString(),
-                        exception = e.Value.Exception?.Message
-                    })
-                });
-        
-                await context.Response.WriteAsync(result);
-            }
+            ResponseWriter = (context, report) =>
+                HealthReportWriter.WriteAsync(context, report, includeDetails: app.Environment.IsDevelopment())
         });
 
         app.MapHealthChecksUI(delegate(Options options)
