@@ -21,6 +21,7 @@ public class UserSeeder
             return;
         }
         
+        adminEmail = User.NormalizeEmail(adminEmail);
         var hasUser = await context.Users.AnyAsync(x => x.Email == adminEmail);
 
         if (!hasUser)

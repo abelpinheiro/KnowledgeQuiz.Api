@@ -14,4 +14,11 @@ public class User
 
     public int? RoleId { get; set; }
     public Role? Role { get; set; }
+
+    /// <summary>
+    /// The form an email is stored and looked up in: trimmed and lower case. An email identifies
+    /// one account regardless of how it is typed, and the unique index on <see cref="Email"/>
+    /// relies on every write going through this method.
+    /// </summary>
+    public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 }

@@ -9,11 +9,13 @@ using KnowledgeQuiz.Api.Domain.Entities;
 using KnowledgeQuiz.Api.Domain.Enums;
 using KnowledgeQuiz.Api.Infrastructure.Authentication;
 using KnowledgeQuiz.Api.Infrastructure.Data;
+using KnowledgeQuiz.Api.Infrastructure.Data.Configurations;
 using KnowledgeQuiz.Api.Infrastructure.Observability.Telemetry;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 namespace KnowledgeQuiz.Api.Infrastructure.Repositories;
 
@@ -65,14 +67,24 @@ public class UserRepository : IUserRepository
         await _context.Users.AddAsync(new User()
         {
             Name = registerUserRequest.Name,
-            Email = registerUserRequest.Email,
+            Email = User.NormalizeEmail(registerUserRequest.Email),
             Password = BCrypt.Net.BCrypt.HashPassword(registerUserRequest.Password),
             DateOfBirth = registerUserRequest.DateOfBirth,
             RoleId = role.Id,
             Role = role
         });
         
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsDuplicateEmail(ex))
+        {
+            // Another registration with the same email committed between the check above and this insert.
+            _logger.LogWarning("Registration failed. User with email {Email} already exists",
+                registerUserRequest.Email);
+            return new RegisterUserResponse(false, RegisterFailureReason.UserAlreadyExists);
+        }
         
         _logger.LogInformation("User with email {Email} successfully registered.", registerUserRequest.Email);
         return new RegisterUserResponse(true);
@@ -108,8 +120,16 @@ public class UserRepository : IUserRepository
         return new LoginResponse(true, token);
     }
 
+    private static bool IsDuplicateEmail(DbUpdateException exception) =>
+        exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: UserConfiguration.EmailIndexName
+        };
+
     /// <summary>
-    /// Helper to find an email on the users table
+    /// Helper to find an email on the users table. The email is normalized first, so the lookup
+    /// does not depend on how the caller typed it.
     /// </summary>
     /// <param name="email">User email</param>
     /// <returns></returns>
@@ -118,10 +138,11 @@ public class UserRepository : IUserRepository
         AppMetrics.DbUserQueries.Add(1, new KeyValuePair<string, object>("operation", "FindUserByEmail"));
         using var activity = ActivitySource.StartActivity("FindUserByEmail");
         activity?.SetTag("user.email", email);
+        var normalizedEmail = User.NormalizeEmail(email);
         
         return await MetricsHelper.TrackDurationAsync(
             AppMetrics.OperationDurationHistogram,
-            async () => await _context.Users.Include(x => x.Role).FirstOrDefaultAsync(u => u.Email == email),
+            async () => await _context.Users.Include(x => x.Role).FirstOrDefaultAsync(u => u.Email == normalizedEmail),
             new KeyValuePair<string, object>("operation", "FindUserByEmail")
         );
     }
