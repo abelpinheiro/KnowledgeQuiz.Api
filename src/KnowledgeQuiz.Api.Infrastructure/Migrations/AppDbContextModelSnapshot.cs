@@ -92,6 +92,10 @@ namespace KnowledgeQuiz.Api.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("IX_users_Email");
+
                     b.HasIndex("RoleId");
 
                     b.ToTable("users", (string)null);
